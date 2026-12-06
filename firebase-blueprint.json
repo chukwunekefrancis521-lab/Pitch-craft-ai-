@@ -1,0 +1,356 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated PitchCraft AI user account tracking plan tier and remaining proposal credits.",
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "maxLength": 254
+        },
+        "display_name": {
+          "type": "string",
+          "description": "User display name.",
+          "maxLength": 120
+        },
+        "credits": {
+          "type": "integer",
+          "description": "Remaining proposal generation credits (starts at 3 for new users)."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "pro"],
+          "description": "Current subscription plan tier (starts as free)."
+        },
+        "billing_cycle": {
+          "type": "string",
+          "enum": ["monthly", "yearly"],
+          "description": "Pro subscription billing frequency."
+        },
+        "payment_reference": {
+          "type": "string",
+          "description": "Associated payment ledger ID."
+        },
+        "card_brand": {
+          "type": "string",
+          "description": "Masked payment card brand."
+        },
+        "card_last4": {
+          "type": "string",
+          "description": "Last 4 digits of the payment card."
+        },
+        "paid_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when Pro plan payment succeeded."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["user_id", "email", "display_name", "credits", "plan", "created_at", "updated_at"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Immutable card payment record unlocking Pro access.",
+      "type": "object",
+      "properties": {
+        "payment_id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "plan": { "type": "string", "enum": ["pro"] },
+        "billing_cycle": { "type": "string", "enum": ["monthly", "yearly"] },
+        "amount_usd": { "type": "number" },
+        "currency": { "type": "string" },
+        "card_brand": { "type": "string" },
+        "card_last4": { "type": "string" },
+        "cardholder_name": { "type": "string" },
+        "payment_mode": { "type": "string", "enum": ["stripe", "sandbox", "onedosh_transfer"] },
+        "status": { "type": "string", "enum": ["paid"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "payment_id",
+        "user_id",
+        "plan",
+        "billing_cycle",
+        "amount_usd",
+        "currency",
+        "card_brand",
+        "card_last4",
+        "cardholder_name",
+        "payment_mode",
+        "status",
+        "created_at"
+      ]
+    },
+    "FreelancerProfile": {
+      "title": "FreelancerProfile",
+      "description": "Freelancer identity, core skills, rate, and past wins used to personalize AI proposals.",
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "full_name": {
+          "type": "string",
+          "description": "Freelancer full name or studio lead name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "specialty_title": {
+          "type": "string",
+          "description": "Primary freelance discipline or headline specialty.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "core_skills": {
+          "type": "string",
+          "description": "Comma-separated or concise summary of core skills.",
+          "maxLength": 500
+        },
+        "hourly_or_project_rate": {
+          "type": "string",
+          "description": "Formatted rate string (e.g. '$135/hr' or '$4,500+ fixed').",
+          "maxLength": 80
+        },
+        "hourly_rate_numeric": {
+          "type": "number",
+          "description": "Numeric hourly rate baseline for milestone quote calculation."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Three-letter ISO currency code.",
+          "maxLength": 10
+        },
+        "past_wins_and_portfolio": {
+          "type": "string",
+          "description": "Case studies, quantified client wins, and portfolio URLs.",
+          "maxLength": 4000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "user_id",
+        "full_name",
+        "specialty_title",
+        "core_skills",
+        "hourly_or_project_rate",
+        "hourly_rate_numeric",
+        "currency",
+        "past_wins_and_portfolio",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "Proposal": {
+      "title": "Proposal",
+      "description": "Saved proposal, structured project scope, and follow-up sequence generated for a client job description.",
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "description": "Firebase Auth UID of the proposal owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "job_title": {
+          "type": "string",
+          "description": "Client project or job title.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "client_name": {
+          "type": "string",
+          "description": "Client contact name.",
+          "maxLength": 120
+        },
+        "company_name": {
+          "type": "string",
+          "description": "Client company or brand name.",
+          "maxLength": 120
+        },
+        "client_job_description": {
+          "type": "string",
+          "description": "Original job posting or client brief text.",
+          "minLength": 1,
+          "maxLength": 15000
+        },
+        "tone": {
+          "type": "string",
+          "enum": ["consultative", "direct", "short_punchy", "executive", "collaborative"],
+          "description": "Tone calibration used during generation."
+        },
+        "format": {
+          "type": "string",
+          "enum": ["proposal", "scope", "job_bid", "cold_email", "follow_up"],
+          "description": "Primary output format."
+        },
+        "pricing_model": {
+          "type": "string",
+          "enum": ["fixed", "milestone", "retainer", "hourly"],
+          "description": "Commercial pricing structure."
+        },
+        "target_budget": {
+          "type": "string",
+          "description": "Target budget or fee string.",
+          "maxLength": 60
+        },
+        "timeline": {
+          "type": "string",
+          "description": "Estimated project duration.",
+          "maxLength": 80
+        },
+        "currency": {
+          "type": "string",
+          "description": "Currency code for financial amounts.",
+          "maxLength": 10
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Draft", "Sent", "Won", "Archived"],
+          "description": "Pipeline status."
+        },
+        "total_investment": {
+          "type": "number",
+          "description": "Total calculated milestone investment."
+        },
+        "generated_pitch": {
+          "type": "string",
+          "description": "Ready-to-send generated pitch text.",
+          "maxLength": 30000
+        },
+        "generated_scope": {
+          "type": "string",
+          "description": "Generated structured project scope markdown.",
+          "maxLength": 30000
+        },
+        "generated_followup": {
+          "type": "string",
+          "description": "Generated follow-up sequence text.",
+          "maxLength": 15000
+        },
+        "structured_content": {
+          "type": "object",
+          "description": "Structured proposal cover letter, deliverables, milestones, scope boundaries with Basic/Standard/Premium pricing tiers, and 3-day follow-up script."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "user_id",
+        "job_title",
+        "client_name",
+        "company_name",
+        "client_job_description",
+        "tone",
+        "format",
+        "pricing_model",
+        "target_budget",
+        "timeline",
+        "currency",
+        "status",
+        "total_investment",
+        "generated_pitch",
+        "generated_scope",
+        "generated_followup",
+        "structured_content",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "OneDoshPayoutAccount": {
+      "title": "OneDoshPayoutAccount",
+      "description": "Linked One Dosh bank account details for receiving customer payments.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string" },
+        "provider": { "type": "string", "enum": ["onedosh"] },
+        "account_name": { "type": "string" },
+        "account_number": { "type": "string" },
+        "bank_name": { "type": "string" },
+        "currency": { "type": "string", "enum": ["USD", "NGN"] },
+        "routing_or_tag": { "type": "string" },
+        "is_active": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "user_id",
+        "provider",
+        "account_name",
+        "account_number",
+        "bank_name",
+        "currency",
+        "routing_or_tag",
+        "is_active",
+        "created_at",
+        "updated_at"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account records storing plan tier and credit balance."
+    },
+    "/freelancerProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/FreelancerProfile" },
+      "description": "Freelancer profile documents keyed by user UID."
+    },
+    "/proposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/Proposal" },
+      "description": "User-owned generated proposals, scopes, and follow-up sequences."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Immutable bank card and One Dosh payment records unlocking Pro tier."
+    },
+    "/payoutAccounts/{userId}": {
+      "schema": { "$ref": "#/entities/OneDoshPayoutAccount" },
+      "description": "User-owned One Dosh bank account details for receiving payouts."
+    },
+    "/payoutConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/OneDoshPayoutAccount" },
+      "description": "Active One Dosh receiving account displayed on customer checkout."
+    }
+  }
+}

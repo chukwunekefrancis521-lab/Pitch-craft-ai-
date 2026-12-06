@@ -1,0 +1,6 @@
+{
+  "name": "PitchCraft AI",
+  "description": "Sleek SaaS workspace that turns job descriptions into winning freelance proposals, structured project scopes, and follow-up messages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

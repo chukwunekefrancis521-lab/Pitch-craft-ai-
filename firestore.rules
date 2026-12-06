@@ -1,0 +1,511 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Hardened Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Validation Blueprint: UserAccount
+    function isValidUserAccount(data) {
+      return data.keys().hasAll([
+          'user_id', 'email', 'display_name', 'credits', 'plan', 'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'user_id',
+          'email',
+          'display_name',
+          'credits',
+          'plan',
+          'billing_cycle',
+          'payment_reference',
+          'card_brand',
+          'card_last4',
+          'paid_at',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.display_name is string && data.display_name.size() <= 120 &&
+        data.credits is int && data.credits >= 0 && data.credits <= 10000 &&
+        data.plan in ['free', 'pro'] &&
+        (!('billing_cycle' in data) || data.billing_cycle in ['monthly', 'yearly']) &&
+        (!('payment_reference' in data) || (data.payment_reference is string && data.payment_reference.size() >= 6 && data.payment_reference.size() <= 128)) &&
+        (!('card_brand' in data) || (data.card_brand is string && data.card_brand.size() >= 2 && data.card_brand.size() <= 30)) &&
+        (!('card_last4' in data) || (data.card_last4 is string && data.card_last4.matches('^[0-9]{4}$'))) &&
+        (!('paid_at' in data) || data.paid_at is timestamp) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    // Validation Blueprint: PaymentRecord
+    function isValidPaymentRecord(data) {
+      return data.keys().hasAll([
+          'payment_id',
+          'user_id',
+          'plan',
+          'billing_cycle',
+          'amount_usd',
+          'currency',
+          'card_brand',
+          'card_last4',
+          'cardholder_name',
+          'payment_mode',
+          'status',
+          'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'payment_id',
+          'user_id',
+          'plan',
+          'billing_cycle',
+          'amount_usd',
+          'currency',
+          'card_brand',
+          'card_last4',
+          'cardholder_name',
+          'payment_mode',
+          'status',
+          'created_at'
+        ]) &&
+        data.payment_id is string && isValidId(data.payment_id) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        data.plan == 'pro' &&
+        data.billing_cycle in ['monthly', 'yearly'] &&
+        data.amount_usd is number && data.amount_usd in [12, 45] &&
+        data.currency == 'USD' &&
+        data.card_brand is string && data.card_brand.size() >= 2 && data.card_brand.size() <= 30 &&
+        data.card_last4 is string && data.card_last4.matches('^[0-9]{4}$') &&
+        data.cardholder_name is string && data.cardholder_name.size() >= 1 && data.cardholder_name.size() <= 120 &&
+        data.payment_mode in ['stripe', 'sandbox', 'onedosh_transfer'] &&
+        data.status == 'paid' &&
+        data.created_at is timestamp;
+    }
+
+    // Validation Blueprint: OneDoshPayoutAccount
+    function isValidOneDoshPayout(data) {
+      return data.keys().hasAll([
+          'user_id',
+          'provider',
+          'account_name',
+          'account_number',
+          'bank_name',
+          'currency',
+          'routing_or_tag',
+          'is_active',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'user_id',
+          'provider',
+          'account_name',
+          'account_number',
+          'bank_name',
+          'currency',
+          'routing_or_tag',
+          'is_active',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        data.provider == 'onedosh' &&
+        data.account_name is string && data.account_name.size() >= 2 && data.account_name.size() <= 120 &&
+        data.account_number is string && data.account_number.size() >= 6 && data.account_number.size() <= 34 &&
+        data.bank_name is string && data.bank_name.size() >= 2 && data.bank_name.size() <= 100 &&
+        data.currency in ['USD', 'NGN'] &&
+        data.routing_or_tag is string && data.routing_or_tag.size() <= 60 &&
+        data.is_active is bool &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    // Validation Blueprint: Merchant One Dosh Receiving Config
+    function isValidMerchantPayout(data) {
+      return data.keys().hasAll([
+          'owner_uid',
+          'provider',
+          'account_name',
+          'account_number',
+          'bank_name',
+          'currency',
+          'routing_or_tag',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'owner_uid',
+          'provider',
+          'account_name',
+          'account_number',
+          'bank_name',
+          'currency',
+          'routing_or_tag',
+          'updated_at'
+        ]) &&
+        data.owner_uid is string && data.owner_uid.size() >= 1 && data.owner_uid.size() <= 128 &&
+        data.provider == 'onedosh' &&
+        data.account_name is string && data.account_name.size() >= 2 && data.account_name.size() <= 120 &&
+        data.account_number is string && data.account_number.size() >= 6 && data.account_number.size() <= 34 &&
+        data.bank_name is string && data.bank_name.size() >= 2 && data.bank_name.size() <= 100 &&
+        data.currency in ['USD', 'NGN'] &&
+        data.routing_or_tag is string && data.routing_or_tag.size() <= 60 &&
+        data.updated_at is timestamp;
+    }
+
+    // Validation Blueprint: FreelancerProfile
+    function isValidFreelancerProfile(data) {
+      return data.keys().hasAll([
+          'user_id',
+          'full_name',
+          'specialty_title',
+          'core_skills',
+          'hourly_or_project_rate',
+          'hourly_rate_numeric',
+          'currency',
+          'past_wins_and_portfolio',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'user_id',
+          'full_name',
+          'specialty_title',
+          'core_skills',
+          'hourly_or_project_rate',
+          'hourly_rate_numeric',
+          'currency',
+          'past_wins_and_portfolio',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        data.full_name is string && data.full_name.size() >= 1 && data.full_name.size() <= 120 &&
+        data.specialty_title is string && data.specialty_title.size() >= 1 && data.specialty_title.size() <= 160 &&
+        data.core_skills is string && data.core_skills.size() <= 500 &&
+        data.hourly_or_project_rate is string && data.hourly_or_project_rate.size() <= 80 &&
+        data.hourly_rate_numeric is number && data.hourly_rate_numeric >= 0 && data.hourly_rate_numeric <= 100000 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        data.past_wins_and_portfolio is string && data.past_wins_and_portfolio.size() <= 4000 &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    // Validation Blueprint: Proposal
+    function isValidStructuredContent(sc) {
+      return sc is map &&
+        sc.keys().hasAll([
+          'title',
+          'subjectLines',
+          'executiveSummary',
+          'clientGoalsIdentified',
+          'deliverables',
+          'milestones',
+          'scopeDetails',
+          'followUpMessages',
+          'whyWorkWithMe',
+          'nextSteps',
+          'fullFormattedText'
+        ]) &&
+        sc.keys().hasOnly([
+          'title',
+          'subjectLines',
+          'executiveSummary',
+          'clientGoalsIdentified',
+          'deliverables',
+          'milestones',
+          'scopeDetails',
+          'followUpMessages',
+          'whyWorkWithMe',
+          'nextSteps',
+          'fullFormattedText'
+        ]) &&
+        sc.title is string && sc.title.size() <= 240 &&
+        sc.subjectLines is list && sc.subjectLines.size() <= 6 &&
+        (sc.subjectLines.size() == 0 || sc.subjectLines[0] is string) &&
+        sc.executiveSummary is string && sc.executiveSummary.size() <= 8000 &&
+        sc.clientGoalsIdentified is list && sc.clientGoalsIdentified.size() <= 10 &&
+        (sc.clientGoalsIdentified.size() == 0 || sc.clientGoalsIdentified[0] is string) &&
+        sc.deliverables is list && sc.deliverables.size() <= 15 &&
+        (sc.deliverables.size() == 0 || sc.deliverables[0] is map) &&
+        sc.milestones is list && sc.milestones.size() <= 15 &&
+        (sc.milestones.size() == 0 || sc.milestones[0] is map) &&
+        sc.scopeDetails is map &&
+        sc.scopeDetails.keys().hasAll(['inScope', 'outOfScope', 'clientResponsibilities', 'assumptions']) &&
+        sc.scopeDetails.keys().hasOnly(['inScope', 'outOfScope', 'clientResponsibilities', 'assumptions', 'pricingTiers']) &&
+        sc.scopeDetails.inScope is list && sc.scopeDetails.inScope.size() <= 15 &&
+        sc.scopeDetails.outOfScope is list && sc.scopeDetails.outOfScope.size() <= 15 &&
+        sc.scopeDetails.clientResponsibilities is list && sc.scopeDetails.clientResponsibilities.size() <= 15 &&
+        sc.scopeDetails.assumptions is list && sc.scopeDetails.assumptions.size() <= 15 &&
+        (!('pricingTiers' in sc.scopeDetails) || (sc.scopeDetails.pricingTiers is list && sc.scopeDetails.pricingTiers.size() <= 5)) &&
+        sc.followUpMessages is list && sc.followUpMessages.size() <= 6 &&
+        (sc.followUpMessages.size() == 0 || sc.followUpMessages[0] is map) &&
+        sc.whyWorkWithMe is string && sc.whyWorkWithMe.size() <= 5000 &&
+        sc.nextSteps is string && sc.nextSteps.size() <= 3000 &&
+        sc.fullFormattedText is string && sc.fullFormattedText.size() <= 30000;
+    }
+
+    function isValidProposal(data) {
+      return data.keys().hasAll([
+          'user_id',
+          'job_title',
+          'client_name',
+          'company_name',
+          'client_job_description',
+          'tone',
+          'format',
+          'pricing_model',
+          'target_budget',
+          'timeline',
+          'currency',
+          'status',
+          'total_investment',
+          'generated_pitch',
+          'generated_scope',
+          'generated_followup',
+          'structured_content',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'user_id',
+          'job_title',
+          'client_name',
+          'company_name',
+          'client_job_description',
+          'tone',
+          'format',
+          'pricing_model',
+          'target_budget',
+          'timeline',
+          'currency',
+          'status',
+          'total_investment',
+          'generated_pitch',
+          'generated_scope',
+          'generated_followup',
+          'structured_content',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.user_id is string && data.user_id == request.auth.uid && data.user_id.size() <= 128 &&
+        data.job_title is string && data.job_title.size() >= 1 && data.job_title.size() <= 200 &&
+        data.client_name is string && data.client_name.size() <= 120 &&
+        data.company_name is string && data.company_name.size() <= 120 &&
+        data.client_job_description is string && data.client_job_description.size() >= 1 && data.client_job_description.size() <= 15000 &&
+        data.tone in ['consultative', 'direct', 'short_punchy', 'executive', 'collaborative'] &&
+        data.format in ['proposal', 'scope', 'job_bid', 'cold_email', 'follow_up'] &&
+        data.pricing_model in ['fixed', 'milestone', 'retainer', 'hourly'] &&
+        data.target_budget is string && data.target_budget.size() <= 60 &&
+        data.timeline is string && data.timeline.size() <= 80 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        data.status in ['Draft', 'Sent', 'Won', 'Archived'] &&
+        data.total_investment is number && data.total_investment >= 0 && data.total_investment <= 10000000 &&
+        data.generated_pitch is string && data.generated_pitch.size() <= 30000 &&
+        data.generated_scope is string && data.generated_scope.size() <= 30000 &&
+        data.generated_followup is string && data.generated_followup.size() <= 15000 &&
+        isValidStructuredContent(data.structured_content) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    // Users Collection: Owner-only get/create/update; no collection listing
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserAccount(incoming()) &&
+        incoming().credits == 3 &&
+        incoming().plan == 'free' &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserAccount(incoming()) &&
+        incoming().user_id == existing().user_id &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            incoming().plan == existing().plan &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['credits', 'updated_at']) &&
+            existing().credits > 0 &&
+            incoming().credits == existing().credits - 1
+          ) ||
+          (
+            incoming().plan == existing().plan &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['display_name', 'updated_at']) &&
+            incoming().credits == existing().credits
+          ) ||
+          (
+            incoming().plan == 'pro' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'plan',
+              'billing_cycle',
+              'payment_reference',
+              'card_brand',
+              'card_last4',
+              'paid_at',
+              'updated_at'
+            ]) &&
+            incoming().credits == existing().credits &&
+            incoming().billing_cycle in ['monthly', 'yearly'] &&
+            incoming().paid_at == request.time &&
+            isValidId(incoming().payment_reference) &&
+            exists(/databases/$(database)/documents/payments/$(incoming().payment_reference)) &&
+            get(/databases/$(database)/documents/payments/$(incoming().payment_reference)).data.user_id == request.auth.uid &&
+            get(/databases/$(database)/documents/payments/$(incoming().payment_reference)).data.status == 'paid'
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Payments Collection: Immutable user-owned payment ledger
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && existing().user_id == request.auth.uid;
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(paymentId) &&
+        isValidPaymentRecord(incoming()) &&
+        incoming().payment_id == paymentId &&
+        incoming().created_at == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // One Dosh Payout Accounts: Owner-only payout bank account storage
+    match /payoutAccounts/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidOneDoshPayout(incoming()) &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidOneDoshPayout(incoming()) &&
+        incoming().user_id == existing().user_id &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time;
+      allow delete: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // Merchant Receiving Config: Readable by signed-in customers to pay via One Dosh; writable by owner
+    match /payoutConfigs/{configId} {
+      allow get: if isSignedIn() && configId == 'merchant';
+      allow list: if false;
+      allow create: if isVerified() &&
+        configId == 'merchant' &&
+        isValidMerchantPayout(incoming()) &&
+        incoming().owner_uid == request.auth.uid &&
+        incoming().updated_at == request.time;
+      allow update: if isVerified() &&
+        configId == 'merchant' &&
+        isValidMerchantPayout(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (existing().owner_uid == request.auth.uid && incoming().owner_uid == existing().owner_uid) ||
+          (request.auth.token.email == 'chukwunekefrancis521@gmail.com' && incoming().owner_uid == request.auth.uid)
+        );
+      allow delete: if false;
+    }
+
+    // FreelancerProfile Collection: Owner-only access
+    match /freelancerProfiles/{profileId} {
+      allow get: if isSignedIn() && isValidId(profileId) && request.auth.uid == profileId;
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(profileId) &&
+        request.auth.uid == profileId &&
+        isValidFreelancerProfile(incoming()) &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time;
+      allow update: if isVerified() &&
+        isValidId(profileId) &&
+        request.auth.uid == profileId &&
+        isValidFreelancerProfile(incoming()) &&
+        incoming().user_id == existing().user_id &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'full_name',
+          'specialty_title',
+          'core_skills',
+          'hourly_or_project_rate',
+          'hourly_rate_numeric',
+          'currency',
+          'past_wins_and_portfolio',
+          'updated_at'
+        ]);
+      allow delete: if isVerified() && isValidId(profileId) && request.auth.uid == profileId;
+    }
+
+    // Proposal Collection: Owner-only access
+    match /proposals/{proposalId} {
+      allow get: if isSignedIn() && isValidId(proposalId) && existing().user_id == request.auth.uid;
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(proposalId) &&
+        isValidProposal(incoming()) &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time;
+      allow update: if isVerified() &&
+        isValidId(proposalId) &&
+        existing().user_id == request.auth.uid &&
+        isValidProposal(incoming()) &&
+        incoming().user_id == existing().user_id &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'job_title',
+            'client_name',
+            'company_name',
+            'client_job_description',
+            'tone',
+            'format',
+            'pricing_model',
+            'target_budget',
+            'timeline',
+            'currency',
+            'status',
+            'total_investment',
+            'generated_pitch',
+            'generated_scope',
+            'generated_followup',
+            'structured_content',
+            'updated_at'
+          ])
+        );
+      allow delete: if isVerified() && isValidId(proposalId) && existing().user_id == request.auth.uid;
+    }
+  }
+}
